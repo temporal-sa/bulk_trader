@@ -1,0 +1,23 @@
+[project]
+name = "bulk-trader"
+version = "0.1.0"
+description = "Temporal app that processes stock trade batches with local activities"
+authors = [
+    { name = "Chris Umbel", email = "chris@chrisumbel.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.168.0",
+    "temporalio>=1.38.0",
+    "uvicorn[standard]>=0.57.0",
+]
+
+[project.scripts]
+bulk-trader-worker = "bulk_trader.worker:run"
+kicker-offer = "bulk_trader.kicker_offer:run"
+single-kicker-offer = "bulk_trader.single_kicker_offer:run"
+bulk-trader-web = "bulk_trader.web:run"
+
+[build-system]
+requires = ["uv_build>=0.12.15,<0.13.0"]
+build-backend = "uv_build"

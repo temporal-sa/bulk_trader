@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  # Local dev server started with --metrics-port 7244
+  - job_name: temporal-server
+    static_configs:
+      - targets: ["host.docker.internal:7244"]

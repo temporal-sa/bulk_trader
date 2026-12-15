@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bulk Trader</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #16191f; --muted: #626b7a; --border: #dde1e7;
+    --accent: #3456d8; --accent-text: #fff; --alt: #b4541a;
+    --ok: #1d7a46; --bad: #b42318; --track: #e9ecf1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --panel: #181b21; --text: #e7e9ee; --muted: #9aa3b2; --border: #2a2f38;
+      --accent: #7d96f5; --accent-text: #0f1115; --alt: #f0a066;
+      --ok: #5fcf8f; --bad: #f2837a; --track: #262b33;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  h1 { margin: 0; font-size: 24px; }
+  h2 { margin: 0 0 4px; font-size: 16px; }
+  a { color: var(--accent); }
+  .links { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 14px; }
+  .clear {
+    padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer;
+    border: 1px solid var(--bad); border-radius: 6px; background: transparent; color: var(--bad);
+  }
+  .clear:disabled { opacity: .5; cursor: not-allowed; }
+  .notice { color: var(--ok); font-size: 14px; min-height: 21px; margin: 0 0 8px; text-align: right; }
+  .sub { color: var(--muted); margin: 4px 0 24px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+  .count { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .count label { font-weight: 600; }
+  input[type=number] {
+    width: 140px; padding: 8px 10px; font: inherit; font-variant-numeric: tabular-nums;
+    border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text);
+  }
+  .preset {
+    padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer;
+    border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--muted);
+  }
+  .preset:hover { color: var(--text); }
+  .flows { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+  .flow { border: 1px solid var(--border); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; }
+  .flow p { margin: 0 0 12px; color: var(--muted); font-size: 14px; flex: 1; }
+  .flow.bulk { border-top: 3px solid var(--accent); }
+  .flow.single { border-top: 3px solid var(--alt); }
+  .run {
+    padding: 10px 14px; font: inherit; font-weight: 600; cursor: pointer; border: 0;
+    border-radius: 6px; background: var(--accent); color: var(--accent-text);
+  }
+  .single .run { background: var(--alt); }
+  .run:disabled { opacity: .5; cursor: not-allowed; }
+  .error { color: var(--bad); font-size: 14px; min-height: 21px; margin-top: 12px; }
+  h3 { font-size: 16px; margin: 32px 0 12px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 500; font-size: 13px; }
+  td.num, th.num { text-align: right; }
+  .tag { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid; }
+  .tag.bulk { color: var(--accent); }
+  .tag.single { color: var(--alt); }
+  .status.completed { color: var(--ok); }
+  .status.failed { color: var(--bad); }
+  .bar { width: 120px; height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; display: inline-block; vertical-align: middle; margin-right: 8px; }
+  .bar > div { height: 100%; background: var(--accent); transition: width .3s; }
+  .single .bar > div { background: var(--alt); }
+  .empty { color: var(--muted); text-align: center; padding: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Bulk Trader</h1>
+    <nav class="links">
+      <a id="grafana" href="http://localhost:3000" target="_blank">Grafana dashboard</a>
+      <a id="temporal" href="http://localhost:8233" target="_blank">Temporal UI</a>
+      <button class="clear" id="clear-metrics" title="Delete the action metrics stored in Prometheus">Clear Grafana metrics</button>
+    </nav>
+  </header>
+  <p class="notice" id="notice"></p>
+  <p class="sub">Send random trades (real NYSE tickers<span id="ticker-count"></span>, amounts ~ N($100, $20)) through either flow and compare actions in Grafana.</p>
+
+  <section class="panel">
+    <div class="count">
+      <label for="trades">Number of trades</label>
+      <input id="trades" type="number" min="1" step="1" value="1000">
+      <button class="preset" data-n="100">100</button>
+      <button class="preset" data-n="1000">1,000</button>
+      <button class="preset" data-n="10000">10,000</button>
+      <button class="preset" data-n="25000">25,000</button>
+    </div>
+    <div class="flows">
+      <div class="flow bulk">
+        <h2>Batch + local activities</h2>
+        <p>One <code>BulkTradeWorkflow</code> processes every trade in chunks of 500 using local activities. About 2 actions total.</p>
+        <button class="run" data-kind="bulk">Run batch</button>
+      </div>
+      <div class="flow single">
+        <h2>One workflow per trade + regular activity</h2>
+        <p>One <code>SingleTradeWorkflow</code> per trade, each calling a regular activity the server schedules. About 2 actions per trade.</p>
+        <button class="run" data-kind="single">Run per-trade workflows</button>
+      </div>
+    </div>
+    <div class="error" id="error"></div>
+  </section>
+
+  <h3>Runs</h3>
+  <div class="panel table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Flow</th><th>Status</th><th>Progress</th><th class="num">Trades</th>
+          <th class="num">Workflows</th><th class="num">Notional</th><th class="num">Elapsed</th><th>ID</th>
+        </tr>
+      </thead>
+      <tbody id="runs"><tr><td colspan="8" class="empty">No runs yet</td></tr></tbody>
+    </table>
+  </div>
+</main>
+<script>
+  const input = document.getElementById("trades");
+  const errorEl = document.getElementById("error");
+  const fmt = n => n.toLocaleString();
+  const money = n => "$" + n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let cfg = { temporal_ui_url: "http://localhost:8233", namespace: "bulk-trader" };
+
+  document.querySelectorAll(".preset").forEach(b =>
+    b.addEventListener("click", () => { input.value = b.dataset.n; }));
+
+  document.querySelectorAll(".run").forEach(b => b.addEventListener("click", async () => {
+    errorEl.textContent = "";
+    b.disabled = true;
+
+    try {
+      const res = await fetch("/api/runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: b.dataset.kind, num_trades: parseInt(input.value, 10) }),
+      });
+
+      if (!res.ok) {
+        const body = await res.json();
+        errorEl.textContent = typeof body.detail === "string" ? body.detail : "Enter a positive whole number of trades.";
+      }
+
+      await refresh();
+    } finally {
+      b.disabled = false;
+    }
+  }));
+
+  const clearBtn = document.getElementById("clear-metrics");
+  const notice = document.getElementById("notice");
+
+  clearBtn.addEventListener("click", async () => {
+    if (!confirm("Delete all action metrics from Prometheus? Grafana will start from zero.")) return;
+    clearBtn.disabled = true;
+    notice.textContent = "";
+
+    try {
+      const res = await fetch("/api/metrics/clear", { method: "POST" });
+      const body = await res.json();
+      notice.style.color = res.ok ? "var(--ok)" : "var(--bad)";
+      notice.textContent = res.ok ? "Grafana metrics cleared." : body.detail;
+    } finally {
+      clearBtn.disabled = false;
+    }
+  });
+
+  function workflowLink(run) {
+    // Bulk runs have one workflow; per-trade runs share an ID prefix
+    if (!run.summary) return "";
+    const base = `${cfg.temporal_ui_url}/namespaces/${cfg.namespace}/workflows`;
+    const href = run.kind === "bulk"
+      ? `${base}/${run.summary.id}`
+      : `${base}?query=${encodeURIComponent(`WorkflowId STARTS_WITH "${run.summary.id}"`)}`;
+    return `<a href="${href}" target="_blank">${run.summary.id}</a>`;
+  }
+
+  function row(run) {
+    const pct = Math.round(100 * run.completed / run.num_trades);
+    const s = run.summary;
+    const status = run.status === "failed"
+      ? `<span class="status failed" title="${run.error.replace(/"/g, "&quot;")}">failed</span>`
+      : `<span class="status ${run.status}">${run.status}</span>`;
+    return `<tr class="${run.kind}">
+      <td><span class="tag ${run.kind}">${run.kind === "bulk" ? "Batch" : "Per-trade"}</span></td>
+      <td>${status}</td>
+      <td><span class="bar"><div style="width:${pct}%"></div></span>${pct}%</td>
+      <td class="num">${fmt(run.num_trades)}</td>
+      <td class="num">${s ? fmt(s.workflows) : "–"}</td>
+      <td class="num">${s ? money(s.total_notional) : "–"}</td>
+      <td class="num">${run.elapsed.toFixed(1)}s</td>
+      <td>${workflowLink(run)}</td>
+    </tr>`;
+  }
+
+  async function refresh() {
+    const runs = await (await fetch("/api/runs")).json();
+    document.getElementById("runs").innerHTML = runs.length
+      ? runs.map(row).join("")
+      : `<tr><td colspan="8" class="empty">No runs yet</td></tr>`;
+  }
+
+  (async () => {
+    cfg = await (await fetch("/api/config")).json();
+    document.getElementById("grafana").href = cfg.grafana_url;
+    document.getElementById("temporal").href = `${cfg.temporal_ui_url}/namespaces/${cfg.namespace}/workflows`;
+    input.max = cfg.max_single_trades;
+    input.value = cfg.default_num_trades;
+    document.getElementById("ticker-count").textContent = ` from ${cfg.ticker_count.toLocaleString()} symbols`;
+    await refresh();
+    setInterval(refresh, 1000);
+  })();
+</script>
+</body>
+</html>
